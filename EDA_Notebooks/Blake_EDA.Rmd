@@ -1,0 +1,225 @@
+---
+title: "EDA_Start"
+author: "Blake Uribe"
+date: "2026-02-25"
+output: html_document
+---
+
+Feel free to build on this or take it in your own direction. It is just a quick idea to help get things started.
+
+Refer here for nice graphs
+
+-   <https://r-graph-gallery.com/>
+
+-   <https://r-graph-gallery.com/color-palette-finder>
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+```{r message=FALSE, warning=FALSE}
+library(dplyr)
+library(lubridate)
+library(corrplot)
+library(GGally)
+library(ggplot2)
+library(vtable)
+library(fixest)
+library(rdrobust)
+library(rdmulti)
+
+message("Your current working directory is: ", getwd())
+
+data_file_path <- "../DWI_Data.rdata" # adjust as needed, this is tied to the onedrive path
+load(data_file_path)
+
+dwi <- dwi %>%
+  mutate(
+    date = dmy(Date), # convert to proper date format
+    min_bac = pmin(bac1, bac2), # take minimum of two BAC measurements
+    centered_bac8 = (min_bac - 0.08), # center BAC around two cutoffs
+    centered_bac15 = (min_bac - 0.15)
+  ) %>%
+  select(-c(Alcohol1, Alcohol2, bac1, bac2)) # remove irrelevant columns
+
+MY_THEME <- theme_minimal() +
+  theme(
+    axis.text.x = element_text(angle = 45, hjust = 1, size = 12, color = "black"),
+    axis.text.y = element_text(size = 12, color = "black"),
+    axis.title = element_text(size = 14, face = "bold"),
+    plot.title = element_text(size = 16, face = "bold", hjust = 0.5),
+    legend.title = element_text(size = 12, face = "bold"),
+    legend.text = element_text(size = 10)
+  )
+
+# PRIMARY_COLOR <- None
+# SEONDARY_COLOR <- None
+```
+
+```{r}
+dwi <- dwi %>%
+  mutate(
+    BAC_Bins8 = cut(centered_bac8,
+                    breaks = seq(-0.02, 0.02, by = 0.002))
+  )
+
+dwi <- dwi %>%
+  mutate(
+    Below_Cutoff8 = centered_bac8 < 0
+  )
+
+mean_by_bin8 <- dwi %>%
+  group_by(BAC_Bins8, Below_Cutoff8) %>%
+  summarize(
+    mean_outcome = mean(recidivism, na.rm = TRUE),
+    .groups = "drop"
+  ) %>%
+  filter(!is.na(BAC_Bins8))
+```
+
+Copying from hw, will have to interpret for it to have value
+
+```{r}
+
+ggplot(mean_by_bin8, aes(x = BAC_Bins8, y = mean_outcome)) +
+  geom_point() +
+  geom_vline(xintercept = which(levels(dwi$BAC_Bins8) ==
+                                levels(dwi$BAC_Bins8)[which.min(abs(seq(-0.02,0.02,0.002)))])) +
+  geom_smooth(aes(group = Below_Cutoff8), method = "lm", se = FALSE) +
+  labs(
+    title = "Outcome by BAC Bin (0.08 Cutoff)",
+    x = "BAC Bins (Centered at 0.08)",
+    y = "Mean Outcome"
+  ) +
+  theme(axis.text.x = element_blank()) +
+  MY_THEME
+```
+
+```{r}
+dwi <- dwi %>%
+  mutate(
+    month = format(date, "%b")  # Jan, Feb, Mar, etc.
+  )
+
+
+dwi$month <- factor(
+  dwi$month,
+  levels = month.abb
+)
+
+unique_years <- sort(unique(dwi$year))
+
+for (y in unique_years) {
+  
+  year_data <- dwi %>%
+    filter(year == y) %>%
+    group_by(month) %>%
+    summarise(
+      count = n(),
+      .groups = "drop"
+    )
+  
+  p <- ggplot(year_data, aes(x = month, y = count)) +
+    geom_bar(stat = "identity") +
+    labs(
+      title = paste("Case Count by Month -", y),
+      x = "Month",
+      y = "Count"
+    ) +
+    MY_THEME
+  
+  print(p)
+}
+```
+
+```{r}
+year_counts <- dwi %>%
+  group_by(year) %>%
+  summarise(
+    count = n(),
+    .groups = "drop"
+  )
+
+ggplot(year_counts, aes(x = factor(year), y = count)) +
+  geom_bar(stat = "identity") +
+  labs(
+    title = "Cases by Year",
+    x = "Year",
+    y = "Count"
+  ) +
+  MY_THEME
+```
+
+```{r}
+dwi_demograpfics <- dwi %>%
+  mutate(
+    Gender = ifelse(male == 1, "Male", "Female"),
+    Race = ifelse(white == 1, "White", "Non-White"),
+    Recidivism = ifelse(recidivism == 1, "Repeat Offender", "First Offense"),
+    Age_Group = cut(
+      aged,
+      breaks = seq(0, 100, by = 5),
+      labels = paste(seq(0, 95, 5), seq(4, 99, 5), sep = "-"),
+      right = FALSE,
+      include.lowest = TRUE
+    )
+  )
+
+
+library(tidyr)
+
+demo_long <- dwi_demograpfics %>%
+  select(Gender, Race, Recidivism, Age_Group) %>%
+  pivot_longer(
+    cols = everything(),
+    names_to = "Category",
+    values_to = "Group"
+  ) %>%
+  group_by(Category, Group) %>%
+  summarise(
+    Count = n(),
+    .groups = "drop"
+  )
+
+
+ggplot(demo_long, aes(x = Group, y = Count, fill = Category)) +
+  geom_bar(stat = "identity") +
+  facet_wrap(~ Category, scales = "free_x") +
+  labs(
+    title = "Demographic Breakdown of DWI Cases",
+    x = "Group",
+    y = "Case Count"
+  ) +
+  MY_THEME +
+  theme(legend.position = "none")
+```
+
+```{r}
+bac_lumping_check <- ggplot(dwi, aes(x = min_bac)) +
+  geom_histogram(binwidth = 0.001, color = "black") +
+  # Add a vertical line at the 0.08 cutoff
+  geom_vline(xintercept = 0.08, linetype = "dashed", color = "red", linewidth = 1) +
+  labs(title = "Lumping Check: Distribution of BAC Near Cutoff",
+       x = "Blood Alcohol Content (BAC)",
+       y = "Frequency (Count of Cases)") +
+  theme_minimal()
+
+bac_lumping_check
+```
+
+Looks all good, but in my test below we got a fairly high p val
+
+We can run a rrdensity test, see here for more
+
+-   [https://theeffectbook.net/ch-RegressionDiscontinuity.html](https://theeffectbook.net/ch-RegressionDiscontinuity.html#){.uri}#:\~:text=So%20it%20seems%20unlikely%20that%20this%20particular%20study%20will%20show%20evidence%20of%20manipulation.
+
+Need to learn more about it
+
+```{r}
+library(rddensity)
+
+help(rddensity)
+density_test <- rddensity(dwi$min_bac, c = 0.08)
+summary(density_test)
+
+```

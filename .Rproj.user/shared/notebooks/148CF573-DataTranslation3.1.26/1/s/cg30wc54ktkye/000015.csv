@@ -1,0 +1,68 @@
+"0","# Now doing it with c = -.0001, like I did for rdr8:"
+"0","rdr15_b <- rdrobust(dwi$recidivism, dwi$centered_bac15, c=-.0001)"
+"2","Warning: Mass points detected in the running variable."
+"0","summary(rdr15_b)"
+"1","Sharp RD estimates using local polynomial regression.
+"
+"1","
+"
+"1","Number of Obs.               214558
+"
+"1","BW type                       mserd
+"
+"1","Kernel                   Triangular
+"
+"1","VCE method                       NN
+"
+"1","
+"
+"1","Number of Obs.               128603        85955
+"
+"1","Eff. Number of Obs.           45138        39087
+"
+"1","Order est. (p)                    1            1
+"
+"1","Order bias  (q)                   2            2
+"
+"1","BW est. (h)                   0.029        0.029
+"
+"1","BW bias (b)                   0.044        0.044
+"
+"1","rho (h/b)                     0.660        0.660
+"
+"1","Unique Obs.                     150          247
+"
+"1","
+"
+"1","====================================================================="
+"1","
+"
+"1","              "
+"1","     Point"
+"1","    Robust Inference"
+"1","
+"
+"1","              "
+"1","  Estimate"
+"1","         z"
+"1","     P>|z|"
+"1","      [ 95% C.I. ]       "
+"1","
+"
+"1","---------------------------------------------------------------------"
+"1","
+"
+"1","     RD Effect"
+"1","    -0.007"
+"1","    -1.208"
+"1","     0.227"
+"1","    [-0.018 , "
+"1","0.004]     "
+"1","
+"
+"1","====================================================================="
+"1","
+"
+"0","# All the values in the model summary are the same. "
+"0","# Unlike in the case with the model for the .08 bac cutoff, it must have already been counting .15 bac as over the cutoff. "
+"0",""

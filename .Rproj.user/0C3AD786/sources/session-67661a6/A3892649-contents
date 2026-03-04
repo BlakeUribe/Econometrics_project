@@ -1,0 +1,493 @@
+---
+title: "Data Translation Challenge"
+format: docx
+author: Nicolo Gelb
+editor: visual
+---
+
+## Data Translation Challenge
+
+```{r}
+#| echo: false
+
+library(dplyr)
+library(fixest)
+library(tidyverse)
+library(ggplot2)
+library(rio)
+library(caret)
+library(corrgram)
+library(corrplot)
+library(lubridate)
+library(rdrobust)
+library(reshape2)
+library(haven)
+library(GGally)
+library(rdmulti)
+library(rdpower)
+# Importing the dataset
+dwi <- import('DWI_Data.rdata')
+# Checking the structure of the dataset
+str(dwi)
+# I don't see any variables that need to be factorized
+```
+
+# Theming
+
+```{r}
+#| echo: false
+
+MY_THEME <- theme_minimal() +
+  theme(
+    axis.text.x = element_text(angle = 45, hjust = 1, size = 12, color = "black"),
+    axis.text.y = element_text(size = 12, color = "black"),
+    axis.title = element_text(size = 14, face = "bold"),
+    plot.title = element_text(size = 16, face = "bold", hjust = 0.5),
+    legend.title = element_text(size = 12, face = "bold"),
+    legend.text = element_text(size = 10)
+)
+```
+
+# Checking for NAs
+
+```{r}
+#| echo: false
+
+str(dwi)
+# Right now the dataset  has 214,558 obs
+#   How many obs will it have if we drop rows that having missing variables?
+#   I want to drop rows that have an N/A for date, recidivism, acc, bac1, or bac2 (any of the non-demographic columns)
+dwi <- dwi %>% drop_na(Date, recidivism, acc, bac1, bac2)
+#   We still have all 214,558 observations afterwards - that's good
+
+```
+
+# Data Cleaning
+
+```{r}
+#| echo: false
+
+dwi <- dwi %>%
+  mutate(
+    date = dmy(Date), # convert to proper date format
+    min_bac = pmin(bac1, bac2), # take minimum of two BAC measurements
+    centered_bac8 = (min_bac - 0.08), # center BAC around two cutoffs
+    centered_bac15 = (min_bac - 0.15)
+  ) %>%
+  select(-c(Alcohol1, Alcohol2, bac1, bac2)) # remove irrelevant columns
+
+```
+
+# Data Exploration
+
+```{r}
+#| echo: false
+
+# Steps for examining correlations with heatmap: 
+# 1. Look at only numeric columns
+numeric_data <- dwi[sapply(dwi, is.numeric)]
+# 2. Create a correlation matrix with a little rounding
+corr_mat <- round(cor(numeric_data, use = "pairwise.complete.obs"), 3)
+# 3. Melt for ggplot
+melted_corr_mat <- melt(corr_mat)
+# 4. Plot a correlation heatmap with adjustable tile size
+ggplot(data = melted_corr_mat, aes(x = Var1, y = Var2, fill = value)) +
+  geom_tile(color = "white") +
+  geom_text(aes(label = value), color = "black", size = 2) +  # smaller text
+  scale_fill_gradient2(low = "blue", mid = "white", high = "red", 
+                       midpoint = 0, limit = c(-1, 1), name = "Correlation") +
+  theme_minimal() +
+  theme(
+    axis.text.x = element_text(angle = 45, vjust = 1, hjust = 1, size = 8),
+    axis.text.y = element_text(size = 8),
+    panel.grid = element_blank()
+  ) +
+  coord_fixed(ratio = 1) +  # ensures square tiles
+  labs(title = "Correlation Heatmap") +
+  scale_x_discrete(expand = c(0, 0)) +
+  scale_y_discrete(expand = c(0, 0))
+
+# Looking at this correlation heatmap, what is correlated?
+# bac_min is correlated positively with white, recidivism, acc, and aged (only looks like big corr for acc)
+#   bac_min is correlated negatively with male and year
+
+# recidivism is correlated positively with male, white, and bac_min
+#   recidivism is correlated negatively with acc, aged, and year
+
+# Distribution plots for all numeric columns
+numeric_df_long <- numeric_data %>% pivot_longer(everything(), names_to = "variable", values_to = "value")
+
+ggplot(numeric_df_long, aes(x = value)) +
+  geom_histogram(bins = 88, fill = "steelblue", color = "black", alpha = 0.7) +
+  facet_wrap(~variable, scales = "free") +
+  theme_minimal() +
+  labs(title = "Distribution of Numeric Columns")
+# 88 because min_bac ranges from .00 to .44
+
+# Scatterplot of recidivism vs min_bac:
+p1 <- ggplot(dwi, aes_string(x = "min_bac", y = "recidivism")) +
+       geom_point(alpha = 0.5) +
+       geom_smooth(method = "lm", color = "red") +
+       labs(title = paste("recividism vs min_bac")) +
+       theme_minimal()
+print(p1)
+
+```
+
+# Initial Graphical Regression Discontinuity Check
+
+```{r}
+#| echo: false
+
+# Using mutate and cut to visualize the potential causal effect of harsher punishments for drivers that are over the 0.08 BAC threshold or over the 0.15 BAC threshold. 
+# Creating separate variables for bins around .08 BAC and for bins around .15 BAC
+# For each cutoff, the bins are from -.035 to .035 in steps of (1/1000), for a total of 35 bins to either side of the cutoff).
+dwi_binned <- dwi %>% 
+  mutate(bac8_bins = cut(centered_bac8, breaks = (-35:35)/1000), 
+  bac15_bins = cut(centered_bac15, breaks = (-35:35)/1000))
+
+# Plots of binned means for graphical regression discontinuity checks:
+# First for the .08 cutoff:
+dwi_binned_bac8 <- dwi_binned %>% 
+  group_by(bac8_bins) %>%
+  summarize(recidivism = mean(recidivism),
+  min_bac = mean(centered_bac8))
+
+ggplot(dwi_binned_bac8, aes(x = min_bac, y = recidivism)) + 
+    geom_line() + 
+    # Add a cutoff line
+    geom_vline(aes(xintercept = 0), linetype = 'dashed') +
+  xlim(-.035,.035)
+
+# Then for the .15 cutoff:
+dwi_binned_bac15 <- dwi_binned %>% 
+  group_by(bac15_bins) %>%
+  summarize(recidivism = mean(recidivism),
+  min_bac = mean(centered_bac15))
+
+ggplot(dwi_binned_bac15, aes(x = min_bac, y = recidivism)) + 
+    geom_line() + 
+    # Add a cutoff line
+    geom_vline(aes(xintercept = 0), linetype = 'dashed') +
+  xlim(-.035,.035)
+
+# It looks like there's regression discontinuity at both cutoffs but I'd say it's clearer for the .08 cutoff than for the .15 cutoff
+```
+
+# Covariate Diagnostic Tests
+
+```{r}
+#   Regress on other variables in the model that are on backdoor paths in our causal diagram
+rd_white <- rdrobust(dwi$white, dwi$centered_bac8, c=0)
+rd_male <- rdrobust(dwi$male, dwi$centered_bac8, c=0)
+rd_aged <- rdrobust(dwi$aged, dwi$centered_bac8, c=0)
+
+#   Create a table of the results
+covars_table_8 <- data.frame(
+  Variable = c("White", "Male", "Age"),
+  Coefficient = c(rd_white$coef[3], rd_male$coef[3], rd_aged$coef[3]),
+  P_Value = c(rd_white$pv[3], rd_male$pv[3], rd_aged$pv[3])
+)
+print("Variables at 0.08 BAC")
+print(covars_table_8)
+
+#   Regress on other variables at 0.15 BAC
+rd_white15 <- rdrobust(dwi$white, dwi$centered_bac15, c=0)
+rd_male15 <- rdrobust(dwi$male, dwi$centered_bac15, c=0)
+rd_aged15 <- rdrobust(dwi$aged, dwi$centered_bac15, c=0)
+
+#   Create a table of the results
+covars_table_8 <- data.frame(
+  Variable = c("White", "Male", "Age"),
+  Coefficient = c(rd_white15$coef[3], rd_male15$coef[3], rd_aged15$coef[3]),
+  P_Value = c(rd_white15$pv[3], rd_male15$pv[3], rd_aged15$pv[3])
+)
+print("Variables at 0.15 BAC")
+print(covars_table_8)
+
+rdplot(dwi$age, dwi$centered_bac8, x.label = "BAC Centered at 0.08", y.label = "Age") # uh oh?
+```
+
+# Initial OLS Modeling
+
+```{r}
+#| echo: false
+# Using mutate to create a variable called over_limit that's TRUE if bac >= .08 and and FALSE otherwise
+# Also using mutate to create a variable called higher_penalty that's TRUE if bac >= .15 and FALSE otherwise
+dwi <- dwi  %>%
+  mutate(over_limit = centered_bac8 >= 0, 
+         higher_penalty = centered_bac15 >= 0)
+
+# For these models, the slope can vary on either side of the cutoff because of the interaction term.
+# Using feols() to estimate a regression discontinuity effect of the penalty for being over a cutoff (.08 bac in the first and .15 bac in the second) on recidivism
+
+model8_a <- feols(recidivism ~ centered_bac8 * over_limit, data = dwi)
+
+model15_a <- feols(recidivism ~ centered_bac15 * higher_penalty, data = dwi)
+
+# Looking at each model in etable() with heteroskedasticity-robust standard errors:
+etable(model8_a, vcov = "hetero")
+# It has over_limitTRUE as a significant predictor of recidivism, with a value of -.0202 and a standard error of .0031
+etable(model15_a, vcov = "hetero")
+# It does not have higher_penaltyTRUE as a significant predictor of recidivism, because it has a value of .0019 and a standard error of .0023
+```
+
+# Initial rdrobust Modeling
+
+```{r}
+#| echo: false
+
+# Noting that rdrobust assumes the treatment is assigned for being above cutoff and that is correct in these cases
+
+# I consider rdr8_a and rdr15_a to be our main models for now
+
+# For 0.08 cutoff:
+rdr8_a <- rdrobust(dwi$recidivism, dwi$centered_bac8, c=0)
+summary(rdr8_a)
+# Notes about the model:
+# BW type is mserd and Kernel is triangular and VCE method is NN
+# Almost 90% of the ~215k observations are on the right side of this cutoff
+# The left side has 24,807 obs and 15,740 effective obs
+# The right side has 189,751 obs and 28,799 effective obs
+# Order est. = 1 and order bias = 2
+# Bandwidth est. = .022 and bandwidth bias = .035
+# 81 unique observations on the left side and 316 unique obs. on the right side
+# Estimated RD effect of -.012
+#   The p-value for that is .162, which is higher than I expected
+
+# Plotting what rdrobust did with rdplot:
+rdplot(dwi$recidivism, dwi$centered_bac8, c=0)
+# There's a slightly surprising downward swing in recidivism right before the cutoff. 
+#   I saw that there are 81 unique observations on the left side. Does that mean that the exact cutoff .08 is being counted on the left side of the model? That would be bad, because .08 means someone gets the punishment. 
+#     After talking with the Professor, I found out that there are 0 results of 0.080 BAC but there are 998 results of 0.079999998 BAC, which is just barely under .080 but rounded to .080 when I viewed the dataset, which had been confusing me. 
+
+# I'll try rerunning it with c as a very tiny negative number to see what the effect would be if the 0.079999998 BAC results hads actually been 0.080 BAC, out of curiosity
+rdr8_b <- rdrobust(dwi$recidivism, dwi$centered_bac8, c=-0.0001)
+summary(rdr8_b)
+# Notes about the model:
+# BW type is mserd and Kernel is triangular and VCE method is NN
+# Now, there has been a shift in how many observations are on each side.
+#   Now, the left side has 23,809 obs, which is fewer than before and the right side correspondingly has 190,749 obs, which is more than before. 
+#   The effective number of observations on both sides has increased.
+# Order est. = 1 and order bias = 2
+# Bandwidth est. = .028 and bandwidth bias = .043
+# 80 unique observations on the left side and 317 unique obs. on the right side
+#   One unique observation has switched from the right side to the left side, and I figure it must be the x-value of 0.080
+# Estimated RD effect of -.017
+#   The p-value for that is .021, which is more like what I expected
+
+# Plotting what rdrobust did with rdplot:
+rdplot(dwi$recidivism, dwi$centered_bac8, c=0)
+# Now, there's less of a pronounced downward swing in recidivism right before the cutoff. 
+
+# For 0.15 cutoff:
+rdr15_a <- rdrobust(dwi$recidivism, dwi$centered_bac15, c=0)
+summary(rdr15_a)
+# Notes about the model:
+# BW type is mserd and Kernel is triangular and VCE method is NN
+# Only about 40% of the ~215k observations are on the right side of this cutoff
+# The left side has 128,603 obs and 45,138 effective obs
+# The right side has 85,955 obs and 39,087 effective obs
+# Order est. = 1 and order bias = 2
+# Bandwidth est. = .029 and bandwidth bias = .044
+# 150 unique observations on the left side and 247 unique obs. on the right side
+# Estimated RD effect of -.007.
+#   The p-value for that is .221, which is higher than I expected
+
+# Plotting what rdrobust did with rdplot:
+rdplot(dwi$recidivism, dwi$centered_bac15, c=0)
+
+```
+
+3.3 Stuff
+
+```{r}
+# Annabelle's EDA
+dwi_bin_count <- dwi %>%
+  filter(min_bac <= 0.2) %>%
+  mutate(bac_bins = cut(min_bac, breaks = 20)) %>%
+  group_by(bac_bins) %>%
+  summarize(mean_prob = mean(recidivism))
+dwi_bin_count
+
+ggplot(data = dwi_bin_count, aes(x = bac_bins, y = mean_prob)) + geom_col() + theme(axis.text.x = element_text(angle = 90))
+
+ggplot(dwi, aes(x = min_bac)) + geom_histogram(binwidth = 0.005, boundary = 0) +
+  geom_vline(xintercept = 0.08, color = 'red', linewidth=1) +
+  geom_vline(xintercept = 0.15, color = 'blue', linewidth=1) + MY_THEME
+  
+
+# rdd plot?
+
+rdplot(dwi$recidivism, dwi$min_bac, c = 0.15)
+
+# tried to do multiple cutoffs here... more or less worked
+
+clist = c(.08, .15)
+rdmcplot(dwi$recidivism, dwi$min_bac, clist)
+
+
+rdplot(small_deaths_by_age$all, small_deaths_by_age$agecell, c = 21, p = 1, h = 2, kernel = "uniform", nbins = 25)
+
+```
+
+```{r}
+# Annabelle's Expanded Bandwidth Options
+rdr_exp08_1 <- rdrobust(dwi$recidivism, dwi$centered_bac8, h = 0.015)
+rdr_exp08_opt <- rdrobust(dwi$recidivism, dwi$centered_bac8)
+rdr_exp08 <- rdrobust(dwi$recidivism, dwi$centered_bac8, h = 0.05)
+rdr_exp08_2 <- rdrobust(dwi$recidivism, dwi$centered_bac8, h = 0.08)
+rdr_exp08_3 <- rdrobust(dwi$recidivism, dwi$centered_bac8, h = 0.1)
+rdr_exp08_4 <- rdrobust(dwi$recidivism, dwi$centered_bac8, h = 0.15)
+rdr_exp08_5 <- rdrobust(dwi$recidivism, dwi$centered_bac8, h = 0.2)
+rdr_exp08_6 <- rdrobust(dwi$recidivism, dwi$centered_bac8, h = 0.25)
+
+bandwidths_table8 <- data.frame(
+  Bandwidth = c("0.015", "0.028 (MSERD)", "0.05", "0.08", "0.1", "0.15", "0.2", "0.25"),
+  
+  CI_Low = c(rdr_exp08_1$ci[3], rdr_exp08_opt$ci[3], rdr_exp08$ci[3], rdr_exp08_2$ci[3], rdr_exp08_3$ci[3], rdr_exp08_4$ci[3], rdr_exp08_5$ci[3], rdr_exp08_6$ci[3]),
+  
+  CI_High = c(rdr_exp08_1$ci[3, 2], rdr_exp08_opt$ci[3,2], rdr_exp08$ci[3,2], rdr_exp08_2$ci[3,2], rdr_exp08_3$ci[3,2], rdr_exp08_4$ci[3, 2], rdr_exp08_5$ci[3, 2], rdr_exp08_6$ci[3, 2]),
+  
+  Est = c(rdr_exp08_1$coef[3], rdr_exp08_opt$coef[3], rdr_exp08$coef[3], rdr_exp08_2$coef[3], rdr_exp08_3$coef[3], rdr_exp08_4$coef[3], rdr_exp08_5$coef[3], rdr_exp08_6$coef[3])
+)
+
+bandwidths_table8
+
+ggplot(bandwidths_table8) + geom_segment(aes(x=Bandwidth, y=CI_Low, yend=CI_High), linewidth = 1) +
+  geom_point(aes(x=Bandwidth, y=CI_Low), size=3 ) +
+  geom_point(aes(x=Bandwidth, y=CI_High), size=3 ) +
+  geom_point(aes(x=Bandwidth, y=Est), size=3, color = 'darkred') +
+  theme_minimal() + labs(y = "Confidence Interval")
+
+# Power analysis
+rdpower(data = cbind(dwi$recidivism, dwi$centered_bac8))
+
+```
+
+```{r}
+# Blake's EDA
+dwi <- dwi %>%
+  mutate(
+    BAC_Bins8 = cut(centered_bac8,
+                    breaks = seq(-0.02, 0.02, by = 0.002))
+  )
+
+dwi <- dwi %>%
+  mutate(
+    Below_Cutoff8 = centered_bac8 < 0
+  )
+
+mean_by_bin8 <- dwi %>%
+  group_by(BAC_Bins8, Below_Cutoff8) %>%
+  summarize(
+    mean_outcome = mean(recidivism, na.rm = TRUE),
+    .groups = "drop"
+  ) %>%
+  filter(!is.na(BAC_Bins8))
+
+
+ggplot(mean_by_bin8, aes(x = BAC_Bins8, y = mean_outcome)) +
+  geom_point() +
+  geom_vline(xintercept = which(levels(dwi$BAC_Bins8) ==
+                                levels(dwi$BAC_Bins8)[which.min(abs(seq(-0.02,0.02,0.002)))])) +
+  geom_smooth(aes(group = Below_Cutoff8), method = "lm", se = FALSE) +
+  labs(
+    title = "Outcome by BAC Bin (0.08 Cutoff)",
+    x = "BAC Bins (Centered at 0.08)",
+    y = "Mean Outcome"
+  ) +
+  theme(axis.text.x = element_blank()) +
+  MY_THEME
+
+dwi <- dwi %>%
+  mutate(
+    month = format(date, "%b")  # Jan, Feb, Mar, etc.
+  )
+
+
+dwi$month <- factor(
+  dwi$month,
+  levels = month.abb
+)
+
+unique_years <- sort(unique(dwi$year))
+
+for (y in unique_years) {
+  
+  year_data <- dwi %>%
+    filter(year == y) %>%
+    group_by(month) %>%
+    summarise(
+      count = n(),
+      .groups = "drop"
+    )
+  
+  p <- ggplot(year_data, aes(x = month, y = count)) +
+    geom_bar(stat = "identity") +
+    labs(
+      title = paste("Case Count by Month -", y),
+      x = "Month",
+      y = "Count"
+    ) +
+    MY_THEME
+  
+print(p)
+
+
+year_counts <- dwi %>%
+  group_by(year) %>%
+  summarise(
+    count = n(),
+    .groups = "drop"
+  )
+
+ggplot(year_counts, aes(x = factor(year), y = count)) +
+  geom_bar(stat = "identity") +
+  labs(
+    title = "Cases by Year",
+    x = "Year",
+    y = "Count"
+  ) +
+  MY_THEME
+
+
+dwi_demograpfics <- dwi %>%
+  mutate(
+    Gender = ifelse(male == 1, "Male", "Female"),
+    Race = ifelse(white == 1, "White", "Non-White"),
+    Recidivism = ifelse(recidivism == 1, "Repeat Offender", "First Offense"),
+    Age_Group = cut(
+      aged,
+      breaks = seq(0, 100, by = 5),
+      labels = paste(seq(0, 95, 5), seq(4, 99, 5), sep = "-"),
+      right = FALSE,
+      include.lowest = TRUE
+    )
+  )
+
+demo_long <- dwi_demograpfics %>%
+  select(Gender, Race, Recidivism, Age_Group) %>%
+  pivot_longer(
+    cols = everything(),
+    names_to = "Category",
+    values_to = "Group"
+  ) %>%
+  group_by(Category, Group) %>%
+  summarise(
+    Count = n(),
+    .groups = "drop"
+  )
+
+
+ggplot(demo_long, aes(x = Group, y = Count, fill = Category)) +
+  geom_bar(stat = "identity") +
+  facet_wrap(~ Category, scales = "free_x") +
+  labs(
+    title = "Demographic Breakdown of DWI Cases",
+    x = "Group",
+    y = "Case Count"
+  ) +
+  MY_THEME +
+  theme(legend.position = "none")
+```

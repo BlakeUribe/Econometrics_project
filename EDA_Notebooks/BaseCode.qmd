@@ -1,0 +1,73 @@
+---
+title: "Group Project_Base Code"
+format: docx
+editor: visual
+---
+
+```{r message=FALSE, warning=FALSE}
+library(dplyr)
+library(lubridate)
+library(corrplot)
+library(GGally)
+library(ggplot2)
+library(vtable)
+library(fixest)
+library(rdrobust)
+library(rdmulti)
+
+data_file_path <- "../DWI_Data.rdata"
+load(data_file_path)
+
+dwi <- dwi %>%
+  mutate(
+    date = dmy(Date), # convert to proper date format
+    min_bac = pmin(bac1, bac2), # take minimum of two BAC measurements
+    centered_bac8 = (min_bac - 0.08), # center BAC around two cutoffs
+    centered_bac15 = (min_bac - 0.15)
+  ) %>%
+  select(-c(Alcohol1, Alcohol2, bac1, bac2)) # remove irrelevant columns
+
+MY_THEME <- theme_minimal() +
+  theme(
+    axis.text.x = element_text(angle = 45, hjust = 1, size = 12, color = "black"),
+    axis.text.y = element_text(size = 12, color = "black"),
+    axis.title = element_text(size = 14, face = "bold"),
+    plot.title = element_text(size = 16, face = "bold", hjust = 0.5),
+    legend.title = element_text(size = 12, face = "bold"),
+    legend.text = element_text(size = 10)
+  )
+```
+
+I add to adjust mine on my files, see below - Blake
+
+I was having trouble finding "bac", I believe its because we changed "bac" to "min_bac"
+
+if this is an common occurrence we can adjust the one up top
+
+```{r}
+# The one i am using - Blake
+# message("Your current working directory is: ", getwd())
+# 
+# data_file_path <- "../DWI_Data.rdata" # adjust as needed, this is tied to the onedrive path
+# load(data_file_path)
+# 
+# dwi <- dwi %>%
+#   mutate(
+#     date = dmy(Date), # convert to proper date format
+#     min_bac = pmin(bac1, bac2), # take minimum of two BAC measurements
+#     centered_bac8 = (min_bac - 0.08), # center BAC around two cutoffs
+#     centered_bac15 = (min_bac - 0.15)
+#   ) %>%
+#   select(-c(Alcohol1, Alcohol2, bac1, bac2)) # remove irrelevant columns
+# 
+# MY_THEME <- theme_minimal() +
+#   theme(
+#     axis.text.x = element_text(angle = 45, hjust = 1, size = 12, color = "black"),
+#     axis.text.y = element_text(size = 12, color = "black"),
+#     axis.title = element_text(size = 14, face = "bold"),
+#     plot.title = element_text(size = 16, face = "bold", hjust = 0.5),
+#     legend.title = element_text(size = 12, face = "bold"),
+#     legend.text = element_text(size = 10)
+#   )
+
+```

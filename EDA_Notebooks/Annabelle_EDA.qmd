@@ -1,0 +1,81 @@
+---
+title: "Annabelle_EDA"
+author: "Annabelle DeGuzman-Carino"
+format: html
+editor: visual
+---
+
+```{r message=FALSE, warning=FALSE}
+library(dplyr)
+library(lubridate)
+library(corrplot)
+library(GGally)
+library(ggplot2)
+library(vtable)
+library(fixest)
+library(rdrobust)
+library(rdmulti)
+
+dwi <- dwi %>%
+  mutate(
+    date = dmy(Date), # convert to proper date format
+    min_bac = pmin(bac1, bac2), # take minimum of two BAC measurements
+    centered_bac8 = (bac - 0.08), # center BAC around two cutoffs
+    centered_bac15 = (bac - 0.15)
+  ) %>%
+  select(-c(Alcohol1, Alcohol2, bac1, bac2)) # remove irrelevant columns
+
+MY_THEME <- theme_minimal() +
+  theme(
+    axis.text.x = element_text(angle = 45, hjust = 1, size = 12, color = "black"),
+    axis.text.y = element_text(size = 12, color = "black"),
+    axis.title = element_text(size = 14, face = "bold"),
+    plot.title = element_text(size = 16, face = "bold", hjust = 0.5),
+    legend.title = element_text(size = 12, face = "bold"),
+    legend.text = element_text(size = 10)
+  )
+```
+
+```{r}
+data_file_path <- "../DWI_Data.rdata"
+load(data_file_path)
+
+vtable(dwi)
+
+dwi <- dwi %>%
+  mutate(
+    date = dmy(Date), # convert to proper date format
+    min_bac = pmin(bac1, bac2), # take minimum of two BAC measurements
+    centered_bac8 = (min_bac - 0.08), # center BAC around two cutoffs
+    centered_bac15 = (min_bac - 0.15)
+  ) %>%
+  select(-c(Alcohol1, Alcohol2, bac1, bac2)) # remove irrelevant columns
+
+# new df for histograms
+
+dwi_bin_count <- dwi %>%
+  filter(min_bac <= 0.2) %>%
+  mutate(bac_bins = cut(min_bac, breaks = 20)) %>%
+  group_by(bac_bins) %>%
+  summarize(mean_prob = mean(recidivism))
+dwi_bin_count
+
+ggplot(data = dwi_bin_count, aes(x = bac_bins, y = mean_prob)) + geom_col() + theme(axis.text.x = element_text(angle = 90))
+
+ggplot(dwi, aes(x = min_bac)) + geom_histogram(binwidth = 0.005, boundary = 0) +
+  geom_vline(xintercept = 0.08, color = 'red', linewidth=1) +
+  geom_vline(xintercept = 0.15, color = 'blue', linewidth=1) + MY_THEME
+  
+
+# rdd plot?
+
+rdplot(dwi$recidivism, dwi$bac, c = 0.15)
+
+# tried to do multiple cutoffs here... more or less worked
+
+clist = c(.08, .15)
+rdmcplot(dwi$recidivism, dwi$bac, clist)
+
+
+rdplot(small_deaths_by_age$all, small_deaths_by_age$agecell, c = 21, p = 1, h = 2, kernel = "uniform", nbins = 25)
+```

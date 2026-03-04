@@ -1,0 +1,86 @@
+---
+title: "EDA_Start"
+author: "Blake Uribe"
+date: "2026-02-25"
+output: html_document
+---
+
+Feel free to build on this or take it in your own direction. It is just a quick idea to help get things started.
+
+Refer here for nice graphs
+
+-   <https://r-graph-gallery.com/>
+
+-   <https://r-graph-gallery.com/color-palette-finder>
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+```{r message=FALSE, warning=FALSE}
+library(dplyr)
+library(lubridate)
+library(corrplot)
+library(GGally)
+library(ggplot2)
+```
+
+```{r}
+message("Your current working directory is: ", getwd())
+
+data_file_path <- "../DWI_Data.rdata" # adjust as needed, this is tied to the onedrive path
+load(data_file_path) # named dwi in enviroment
+
+
+dwi <- dwi %>%
+  mutate(
+    Date = dmy(Date), # convert to proper Date
+    day = day(Date), # break date to atomic vals
+    month = month(Date),
+    year = year(Date)
+  )
+
+dim(dwi)
+```
+
+```{r}
+# Define Charting globals
+# do this would help, by having a constant theme in our graphs for final presentation
+MY_THEME <- theme_minimal() +
+  theme(
+    axis.text.x = element_text(angle = 45, hjust = 1, size = 12, color = "black"),
+    axis.text.y = element_text(size = 12, color = "black"),
+    axis.title = element_text(size = 14, face = "bold"),
+    plot.title = element_text(size = 16, face = "bold", hjust = 0.5),
+    legend.title = element_text(size = 12, face = "bold"),
+    legend.text = element_text(size = 10)
+  )
+
+# PRIMARY_COLOR <- None
+# SEONDARY_COLOR <- None
+```
+
+```{r}
+numeric_data <- dwi[, sapply(dwi, is.numeric) & 
+                        !names(dwi) %in% c("Date", "year", "month", "day")
+                    ]
+
+cor_matrix <- cor(numeric_data, use = "complete.obs")
+
+ggcorr(numeric_data,
+       method = c("pairwise", "pearson"),
+       label = TRUE,
+       label_round = 2,
+       label_size = 4,
+       geom = "tile",
+       low = "blue", high = "red",
+       nbreaks = 6) +
+  MY_THEME +
+  ggtitle("Correlation Matrix")
+```
+
+```{r}
+
+
+
+```

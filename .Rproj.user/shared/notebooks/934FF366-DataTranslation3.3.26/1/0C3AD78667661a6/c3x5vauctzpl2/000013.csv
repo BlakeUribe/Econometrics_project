@@ -1,0 +1,13 @@
+"0","# 88 because min_bac ranges from .00 to .44"
+"0",""
+"0","# Scatterplot of recidivism vs min_bac:"
+"0","p1 <- ggplot(dwi, aes_string(x = ""min_bac"", y = ""recidivism"")) +"
+"0","       geom_point(alpha = 0.5) +"
+"0","       geom_smooth(method = ""lm"", color = ""red"") +"
+"0","       labs(title = paste(""recividism vs min_bac"")) +"
+"0","       theme_minimal()"
+"2","Warning: `aes_string()` was deprecated in ggplot2 3.0.0.
+Please use tidy evaluation idioms with `aes()`. 
+See also `vignette(""ggplot2-in-packages"")` for more information."
+"0","print(p1)"
+"0",""

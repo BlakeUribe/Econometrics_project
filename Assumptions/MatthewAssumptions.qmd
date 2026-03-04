@@ -1,0 +1,64 @@
+---
+title: "Matthew-Assumptions"
+format: html
+editor: visual
+---
+
+## Housekeeping stuff
+
+```{r}
+message("Your current working directory is: ", getwd())
+
+data_file_path <- "../DWI_Data.rdata" # adjust as needed, this is tied to the onedrive path
+load(data_file_path) # named dwi in enviroment
+
+
+dwi <- dwi %>%
+  mutate(
+    Date = dmy(Date), # convert to proper Date
+    day = day(Date), # break date to atomic vals
+    month = month(Date),
+    year = year(Date)
+  )
+
+dim(dwi)
+```
+
+```{r}
+dwi <- dwi %>%
+  mutate(
+    date = dmy(Date), # convert to proper date format
+    min_bac = pmin(bac1, bac2), # take minimum of two BAC measurements
+    centered_bac8 = (min_bac - 0.08), # center BAC around two cutoffs
+    centered_bac15 = (min_bac - 0.15)
+  ) %>%
+  select(-c(Alcohol1, Alcohol2, bac1, bac2)) # remove irrelevant columns
+```
+
+## Fuzzy Regression Discontinuity Assumption
+
+We're making the assumption that the discontinuity is not fuzzy. We do not have information about whether the individuals ended up getting a punishment, but to perform this analysis we must assume that the police faithfully carried out their duties and dealt the appropriate punishment for the alcohol level.
+
+## Continuous Running Variable Assumption
+
+## Lumping Assumption
+
+We chose 88 bins for this histogram so that the division of bins corresponds with the observations.
+
+We would expect to see an abnormally large number of people just before 0.08 or just before 0.15 if the variable were easily manipulated. There exists the possibility that an individual might manipulate their BAC level by waiting to sober up, but sobering up to a specific BAC level is not feasible, especially since consumer breathalyzers are not incredibly common or accurate as police issued breathalyzers. Even if there is an attempt to manipulate BAC level in this way, it is a normal behavior accounted for in our sample; people who try to sober up before driving do not change our distribution in a way that matters.
+
+```{r}
+
+bac_lumping_check <- ggplot(dwi, aes(x = min_bac)) +
+  geom_histogram(binwidth = 0.001, color = "black") +
+  # Add a vertical line at the both cutoff
+  geom_vline(xintercept = 0.08, linetype = "dashed", color = "red", linewidth = 1) +
+    geom_vline(xintercept = 0.15, linetype = "dashed", color = "red", linewidth = 1) +
+  labs(title = "Lumping Check: Distribution of BAC Near Cutoff",
+       x = "Blood Alcohol Content (BAC)",
+       y = "Frequency (Count of Cases)") +
+  theme_minimal()
+
+bac_lumping_check
+
+```

@@ -1,0 +1,90 @@
+---
+title: "VizzesAndAssumptions_Annabelle"
+author: "Annabelle DeGuzman-Carino"
+format: html
+editor: visual
+---
+
+```{r message=FALSE, warning=FALSE}
+library(dplyr)
+library(lubridate)
+library(corrplot)
+library(GGally)
+library(ggplot2)
+library(vtable)
+library(fixest)
+library(rdrobust)
+library(rdmulti)
+
+data_file_path <- "../DWI_Data.rdata"
+load(data_file_path)
+
+MY_THEME <- theme_minimal() +
+  theme(
+    axis.text.x = element_text(angle = 45, hjust = 1, size = 12, color = "black"),
+    axis.text.y = element_text(size = 12, color = "black"),
+    axis.title = element_text(size = 14, face = "bold"),
+    plot.title = element_text(size = 16, face = "bold", hjust = 0.5),
+    legend.title = element_text(size = 12, face = "bold"),
+    legend.text = element_text(size = 10)
+  )
+```
+
+# Data Cleaning
+
+First, we will do initial data cleaning. In this step, we had to decide how to deal with the two different BAC tests taken for each record. The report decides to use the minimum BAC measurement because the minimum measurement "determines guilt regarding DUI or aggravated DUI" (Hansen, 2015, p. 1586). We think this is a sensible decision, so we will create a variable that takes the minimum of the two values and use that as our running variable. We also center this new variable around the two cutoffs of 0.08 and 0.15 to use in our analysis, and get rid of unnecessary columns.
+
+```{r}
+dwi <- dwi %>%
+  mutate(
+    date = dmy(Date), # convert to proper date format
+    min_bac = pmin(bac1, bac2), # take minimum of two BAC measurements
+    centered_bac8 = (min_bac - 0.08), # center BAC around two cutoffs
+    centered_bac15 = (min_bac - 0.15)
+  ) %>%
+  select(-c(Alcohol1, Alcohol2, bac1, bac2)) # remove irrelevant columns
+```
+
+# Covariate Diagnostic Tests
+
+To assess the validity of a regression discontinuity design, we can check whether other variables in our data set act differently at the point of discontinuity. For these tests, we will use `white`, `male`, and `age` in our data set. There are other variables on backdoor paths in our causal diagram that are not in the data set such as wealth, geography, and trauma. However, we do not expect these aspects to jump at the BAC cutoffs as they are variables that do not change too easily based on BAC. Let's run individual RD models for each of the variables in our data that were on backdoor paths of our causal diagram to see if there are any effects at the 0.08 and 0.15 cutoff levels:
+
+```{r}
+#   Regress on other variables in the model that are on backdoor paths in our causal diagram
+rd_white <- rdrobust(dwi$white, dwi$centered_bac8, c=0)
+rd_male <- rdrobust(dwi$male, dwi$centered_bac8, c=0)
+rd_aged <- rdrobust(dwi$aged, dwi$centered_bac8, c=0)
+
+#   Create a table of the results
+covars_table_8 <- data.frame(
+  Variable = c("White", "Male", "Age"),
+  Coefficient = c(rd_white$coef[3], rd_male$coef[3], rd_aged$coef[3]),
+  P_Value = c(rd_white$pv[3], rd_male$pv[3], rd_aged$pv[3])
+)
+print("Variables at 0.08 BAC")
+print(covars_table_8)
+
+#   Regress on other variables at 0.15 BAC
+rd_white15 <- rdrobust(dwi$white, dwi$centered_bac15, c=0)
+rd_male15 <- rdrobust(dwi$male, dwi$centered_bac15, c=0)
+rd_aged15 <- rdrobust(dwi$aged, dwi$centered_bac15, c=0)
+
+#   Create a table of the results
+covars_table_8 <- data.frame(
+  Variable = c("White", "Male", "Age"),
+  Coefficient = c(rd_white15$coef[3], rd_male15$coef[3], rd_aged15$coef[3]),
+  P_Value = c(rd_white15$pv[3], rd_male15$pv[3], rd_aged15$pv[3])
+)
+print("Variables at 0.15 BAC")
+print(covars_table_8)
+
+rdplot(dwi$age, dwi$centered_bac8, x.label = "BAC Centered at 0.08", y.label = "Age") # uh oh?
+```
+
+For the three variables we assessed, `white`, `male`, and `age`, there seem to be no significant effects at the cutoffs of both 0.08 and 0.15 at the 95% confidence level. This is good - this means that our estimate will likely not be biased by the effect of these variables. This supports our assumption that at the cutoff point, the only reason for a jump is the effect of our running variable. With this in mind, we will not use any of these variables as controls in our final model, as they will not be necessary to control for. ------ a little fearful of the age p-value being so low in the .08 RD.......
+
+# Checking for Lumping - in progress
+
+```{r}
+
+```
