@@ -5,7 +5,7 @@
     "type": "quarto_markdown",
     "hash": "3463479031",
     "contents": "",
-    "dirty": true,
+    "dirty": false,
     "created": 1772649917044.0,
     "source_on_save": false,
     "relative_order": 4,
@@ -21,11 +21,11 @@
         "rmdVisualModeLocation": "4119:2844"
     },
     "folds": "",
-    "lastKnownWriteTime": 1772652524,
+    "lastKnownWriteTime": 1772654771,
     "encoding": "UTF-8",
     "collab_server": "",
     "source_window": "",
-    "last_content_update": 1772653434293,
+    "last_content_update": 1772654772237,
     "read_only": false,
     "read_only_alternatives": []
 }

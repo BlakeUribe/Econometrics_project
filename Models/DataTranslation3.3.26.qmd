@@ -25,7 +25,9 @@ library(haven)
 library(GGally)
 library(rdmulti)
 # Importing the dataset
-dwi <- import('DWI_Data.rdata')
+# Readjusted file path
+dwi <- import('../DWI_Data.rdata') 
+# dwi <- import('DWI_Data.rdata')
 # Checking the structure of the dataset
 str(dwi)
 # I don't see any variables that need to be factorized
@@ -44,7 +46,7 @@ MY_THEME <- theme_minimal() +
     plot.title = element_text(size = 16, face = "bold", hjust = 0.5),
     legend.title = element_text(size = 12, face = "bold"),
     legend.text = element_text(size = 10)
-
+)
 ```
 
 # Checking for NAs

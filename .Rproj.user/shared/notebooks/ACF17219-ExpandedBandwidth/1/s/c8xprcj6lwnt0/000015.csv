@@ -1,4 +1,0 @@
-"0","rdpower(data = cbind(dwi$recidivism, dwi$centered_bac8))"
-"2","Error in rdpower(data = cbind(dwi$recidivism, dwi$centered_bac8)) : 
-  could not find function ""rdpower""
-"

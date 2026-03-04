@@ -119,6 +119,8 @@ ggplot(bandwidths_table8) +
 # Power Analysis
 
 ```{r}
+library(rdpower)
+
 rdpower(data = cbind(dwi$recidivism, dwi$centered_bac8))
 # I do not know what this means but figured I could try it.
 ```
