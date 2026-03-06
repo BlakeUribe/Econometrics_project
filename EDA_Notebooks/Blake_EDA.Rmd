@@ -57,6 +57,7 @@ MY_THEME <- theme_minimal() +
 ```
 
 ```{r}
+# Copying from hw, will have to interpret for it to have value
 dwi <- dwi %>%
   mutate(
     BAC_Bins8 = cut(centered_bac8,
@@ -75,6 +76,50 @@ mean_by_bin8 <- dwi %>%
     .groups = "drop"
   ) %>%
   filter(!is.na(BAC_Bins8))
+```
+
+```{r}
+library(dplyr)
+library(ggplot2)
+
+mean_by_bin8 <- dwi %>%
+  mutate(
+    BAC_Bins8 = cut(centered_bac8, breaks = seq(-0.02, 0.02, by = 0.002))
+  ) %>%
+  group_by(BAC_Bins8) %>%
+  summarize(
+    mean_outcome = mean(recidivism, na.rm = TRUE),
+    .groups = "drop"
+  ) %>%
+  filter(!is.na(BAC_Bins8)) %>%
+  mutate(
+    bin_lower = as.numeric(sub("\\((.+),.*", "\\1", BAC_Bins8)),
+    bin_upper = as.numeric(sub("[^,]*,([^]]*)\\]", "\\1", BAC_Bins8)),
+    bin_mid = (bin_lower + bin_upper) / 2
+  )
+
+
+ggplot(dwi, aes(x = centered_bac8, y = recidivism)) +
+  geom_point(alpha = 0.3) +
+  geom_vline(xintercept = 0) +
+  labs(
+    x = "BAC (Centered at 0.08)",
+    y = "Recidivism",
+    title = "Recidivism vs BAC"
+  ) +
+  theme_minimal()
+
+ggplot(mean_by_bin8, aes(y = mean_outcome)) +
+  geom_segment(aes(x = bin_lower, xend = bin_upper,
+                   yend = mean_outcome)) +
+  geom_point(aes(x = bin_mid)) +
+  geom_vline(xintercept = 0) +
+  labs(
+    x = "BAC (Centered at 0.08)",
+    y = "Mean Recidivism",
+    title = "Binned Means of Recidivism by BAC"
+  ) +
+  theme_minimal()
 ```
 
 Copying from hw, will have to interpret for it to have value
@@ -223,3 +268,23 @@ density_test <- rddensity(dwi$min_bac, c = 0.08)
 summary(density_test)
 
 ```
+
+### Power Analysis
+
+see here
+
+-   [The Effect Source](https://theeffectbook.net/ch-Simulation.html#power-analysis-with-simulation){.uri}
+
+-   [docs](https://www.rdocumentation.org/packages/rdpower/versions/2.2/topics/rdpower){.uri}
+
+    -   Needs outcome, and running var. Cutoff is defined at 0 by default.
+
+```{r}
+library(rdpower)
+
+rdpower(
+  data = cbind(dwi$recidivism, dwi$centered_bac8)
+)
+```
+
+Power analysis suggest our data is suffice for rdd. power.rbc = 1, meaning we have 100% statistical power, when tua=16. Specifically, meaning the treatment truly causes a 0.16 unit jump at the cutoff, our sample is so large that we are guaranteed to find a statistically significant result (Need to learn more-blake). 80% is a success, and we have 100% so we should be good, see here [The Effect Source](https://theeffectbook.net/ch-Simulation.html#ch-Simulation:~:text=The%20higher%20your%20statistical%20power%2C%20the%20less%20chance%20there%20is%20of%20missing%20a%20true%20effect.%20But%20that%20means%20your%20sample%20size%20needs%20to%20go%20up%20a%20lot.%20Often%20people%20use%20a%20rule%20of%20thumb%20here.%20In%20the%20past%2C%20a%20goal%20of%2080%25%20statistical%20power%20has%20been%20standard.%20These%20days%20I%20see%2090%25%20a%20lot%20more%20often).

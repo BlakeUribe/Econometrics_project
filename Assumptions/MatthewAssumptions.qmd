@@ -41,6 +41,8 @@ We're making the assumption that the discontinuity is not fuzzy. We do not have 
 
 ## Continuous Running Variable Assumption
 
+(smoothness?)
+
 ## Lumping Assumption
 
 We chose 88 bins for this histogram so that the division of bins corresponds with the observations.

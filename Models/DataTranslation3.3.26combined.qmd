@@ -1,11 +1,11 @@
 ---
 title: "Data Translation Challenge"
 format: docx
-author: Nicolo Gelb
+author: Nicolo Gelb, Blake Uribe, Annabelle DeGuzman-Carino, Matthew Mai
 editor: visual
 ---
 
-## Data Translation Challenge
+# Data Translation Challenge
 
 ```{r}
 #| echo: false
@@ -27,6 +27,7 @@ library(rdmulti)
 library(rdpower)
 # Importing the dataset
 dwi <- import('DWI_Data.rdata')
+dwi <- import('../DWI_Data.rdata') 
 # Checking the structure of the dataset
 str(dwi)
 # I don't see any variables that need to be factorized
@@ -54,12 +55,12 @@ MY_THEME <- theme_minimal() +
 #| echo: false
 
 str(dwi)
-# Right now the dataset  has 214,558 obs
+#   Right now the dataset has 214,558 obs
 #   How many obs will it have if we drop rows that having missing variables?
-#   I want to drop rows that have an N/A for date, recidivism, acc, bac1, or bac2 (any of the non-demographic columns)
+#   I want to drop rows that have an N/A for date, recidivism, acc, bac1, or bac2 (any of the   non-demographic columns)
+
 dwi <- dwi %>% drop_na(Date, recidivism, acc, bac1, bac2)
 #   We still have all 214,558 observations afterwards - that's good
-
 ```
 
 # Data Cleaning
@@ -299,6 +300,49 @@ rdplot(dwi$recidivism, dwi$centered_bac15, c=0)
 
 ```
 
+# Checking the Bandwidth
+
+```{r}
+rd_opt <- rdrobust(dwi$recidivism, dwi$centered_bac8)
+h_opt  <- rd_opt$bws[1]   # MSERD bandwidth
+
+# adjust steps here, reads as (Starts, Ends, Step_Size)
+# see doc here https://www.rdocumentation.org/packages/base/versions/3.6.2/topics/seq
+
+bw_seq <- seq(from = 0.01, to = 0.1, by = 0.01)
+
+bandwidths <- sort(unique(c(bw_seq, h_opt)))
+
+rd_results <- lapply(bandwidths, function(h) {
+  rdrobust(dwi$recidivism, dwi$centered_bac8, h = h)
+})
+
+bandwidth_labels <- ifelse(
+  abs(bandwidths - h_opt) < 1e-8,
+  paste0(round(h_opt, 3), " (MSERD)"),
+  as.character(round(bandwidths, 3))
+)
+
+
+bandwidths_table8 <- data.frame(
+  Bandwidth = bandwidth_labels,
+  CI_Low  = sapply(rd_results, function(x) x$ci[3, 1]),
+  CI_High = sapply(rd_results, function(x) x$ci[3, 2]),
+  Est     = sapply(rd_results, function(x) x$coef[3])
+)
+
+ggplot(bandwidths_table8) +
+  geom_segment(aes(x = Bandwidth, y = CI_Low, yend = CI_High)) +
+  geom_point(aes(x = Bandwidth, y = CI_Low), size = 3) +
+  geom_point(aes(x = Bandwidth, y = CI_High), size = 3) +
+  geom_point(aes(x = Bandwidth, y = Est), size = 3, color = "darkred") +
+  theme_minimal() +
+  labs(y = "Confidence Interval") + 
+  theme(
+        axis.text.x = element_text(angle = 45, hjust = 1)
+  )
+```
+
 3.3 Stuff
 
 ```{r}
@@ -326,8 +370,6 @@ rdplot(dwi$recidivism, dwi$min_bac, c = 0.15)
 clist = c(.08, .15)
 rdmcplot(dwi$recidivism, dwi$min_bac, clist)
 
-
-rdplot(small_deaths_by_age$all, small_deaths_by_age$agecell, c = 21, p = 1, h = 2, kernel = "uniform", nbins = 25)
 
 ```
 
@@ -491,3 +533,9 @@ ggplot(demo_long, aes(x = Group, y = Count, fill = Category)) +
   MY_THEME +
   theme(legend.position = "none")
 ```
+
+# Some Stuff In Between
+
+# Interpretation
+
+# Limitations and Conclusions
