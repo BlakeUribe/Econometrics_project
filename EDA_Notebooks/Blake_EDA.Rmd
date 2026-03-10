@@ -93,6 +93,7 @@ mean_by_bin8 <- dwi %>%
   ) %>%
   filter(!is.na(BAC_Bins8)) %>%
   mutate(
+    # see sub syntax here 'https://r-coder.com/gsub-sub-r/'
     bin_lower = as.numeric(sub("\\((.+),.*", "\\1", BAC_Bins8)),
     bin_upper = as.numeric(sub("[^,]*,([^]]*)\\]", "\\1", BAC_Bins8)),
     bin_mid = (bin_lower + bin_upper) / 2

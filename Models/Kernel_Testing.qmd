@@ -1,0 +1,163 @@
+---
+title: "Kernel_Testing"
+format: html
+editor: visual
+---
+
+```{r}
+#| message: false
+#| warning: false
+library(dplyr)
+library(fixest)
+library(tidyverse)
+library(ggplot2)
+library(rio)
+library(caret)
+library(corrgram)
+library(corrplot)
+library(lubridate)
+library(rdrobust)
+library(reshape2)
+library(haven)
+library(GGally)
+library(rdmulti)
+library(rdpower)
+library(rddensity)
+
+# Importing the dataset
+# dwi <- import('DWI_Data.rdata')
+dwi <- import('../DWI_Data.rdata')
+# Checking the structure of the dataset
+str(dwi)
+# I don't see any variables that need to be factorized
+```
+
+```{r}
+dwi <- dwi %>%
+  mutate(
+    date = dmy(Date), # convert to proper date format
+    min_bac = pmin(bac1, bac2), # take minimum of two BAC measurements
+    centered_bac8 = (min_bac - 0.08), # center BAC around two cutoffs
+    centered_bac15 = (min_bac - 0.15)
+  ) %>%
+  select(-c(Alcohol1, Alcohol2, bac1, bac2)) # remove irrelevant columns
+
+```
+
+```{}
+```
+
+# Redo
+
+### Create function, and table
+
+```{r}
+summary(m_uni)
+
+
+get_model_vals <- function(bandwidth = NULL, kernel_type, optimal = FALSE) {
+  
+  # lettting the function create the optimal, as before i believe it was a rounding error
+  if (optimal == FALSE) {
+    res <- rdrobust(dwi$recidivism, dwi$centered_bac8, 
+                    h = bandwidth, 
+                    kernel = kernel_type,
+                    )
+  } else {
+    res <- rdrobust(dwi$recidivism, dwi$centered_bac8, 
+                    kernel = kernel_type,
+                    )
+    bandwidth <- res$bws["h", 1]
+  }
+  
+  # Return a single row
+  data.frame(
+    Kernel     = kernel_type,
+    Bandwidth  = round(bandwidth, 4),
+    Effect     = res$coef["Conventional", 1], 
+    CI_Low     = res$ci["Robust", 1],
+    CI_High    = res$ci["Robust", 2],
+    p_val      = res$pv["Robust", 1],
+    Is_Optimal = optimal,
+    stringsAsFactors = FALSE
+  )
+}
+
+# adjust steps here, reads as (Starts, Ends, Step_Size)
+# see doc here https://www.rdocumentation.org/packages/base/versions/3.6.2/topics/seq
+BW_SEQ  <- seq(0.01, 0.1, by = 0.01)
+kernels <- c("uniform", "triangular")
+
+# initialize df
+bandwidth_table <- data.frame()
+
+# loop thur bandwidths
+for (k in kernels) {
+  for (b in BW_SEQ) {
+    # Run function with optimal = FALSE (uses the manual 'b')
+    current_row <- get_model_vals(bandwidth = b, kernel_type = k, optimal = FALSE)
+    bandwidth_table <- rbind(bandwidth_table, current_row)
+  }
+}
+
+# let the function create optmial
+# passing in manually will create a rounding issue, i belive
+opt_row_uni <- get_model_vals(kernel_type = "uniform",    optimal = TRUE)
+opt_row_tri <- get_model_vals(kernel_type = "triangular", optimal = TRUE)
+
+# combine, and orgniaze for plotting
+complete_table <- rbind(bandwidth_table, opt_row_uni, opt_row_tri)
+complete_table <- complete_table[order(complete_table$Kernel, complete_table$Bandwidth), ]
+
+# Check the results
+print("--- Uniform Optimal Result ---")
+print(opt_row_uni)
+
+print("--- Final Table Preview ---")
+head(complete_table, 12)
+```
+
+```{r}
+# Filter for Uniform
+plot_uni <- subset(complete_table, Kernel == "uniform")
+
+ggplot(plot_uni) +
+  geom_segment(aes(x = factor(round(Bandwidth, 3)), y = CI_Low, xend = factor(round(Bandwidth, 3)), yend = CI_High)) +
+  geom_point(aes(x = factor(round(Bandwidth, 3)), y = CI_Low), size = 3) +
+  geom_point(aes(x = factor(round(Bandwidth, 3)), y = CI_High), size = 3) +
+  geom_point(aes(x = factor(round(Bandwidth, 3)), y = Effect), size = 3, color = "darkred") +
+  geom_hline(yintercept = 0, linetype = "dashed", alpha = 0.5) +
+  theme_minimal() +
+  labs(x = "Bandwidth", y = "Confidence Interval", title = "Bandwidth with Uni Kernel: UPDATED") + 
+  theme(axis.text.x = element_text(angle = 45, hjust = 1))
+
+m_uni <- rdrobust(dwi$recidivism, dwi$centered_bac8, c=0, kernel = 'uniform', h=0.05 )
+summary(m_uni)
+
+
+print('-- optmial found ---')
+print(m_uni$bws['h', 1])
+print('-- CI found ---')
+
+round(m_uni$ci["Robust", 1], 3)
+round(m_uni$ci["Robust", 2], 3)
+```
+
+```{r}
+# Filter for Triangular
+plot_tri <- subset(complete_table, Kernel == "triangular")
+
+ggplot(plot_tri) +
+  geom_segment(aes(x = factor(round(Bandwidth, 3)), y = CI_Low, xend = factor(round(Bandwidth, 3)), yend = CI_High)) +
+  geom_point(aes(x = factor(round(Bandwidth, 3)), y = CI_Low), size = 3) +
+  geom_point(aes(x = factor(round(Bandwidth, 3)), y = CI_High), size = 3) +
+  geom_point(aes(x = factor(round(Bandwidth, 3)), y = Effect), size = 3, color = "darkred") +
+  geom_hline(yintercept = 0, linetype = "dashed", alpha = 0.5) +
+  theme_minimal() +
+  labs(x = "Bandwidth", y = "Confidence Interval", title = "Bandwidth with Tri Kernell: UPDATED") + 
+  theme(axis.text.x = element_text(angle = 45, hjust = 1))
+
+m_tri <- rdrobust(dwi$recidivism, dwi$centered_bac8, c=0, kernel = 'triangular')
+summary(m_tri)
+m_tri$ci
+```

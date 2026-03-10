@@ -152,7 +152,8 @@ dwi_binned <- dwi %>%
 dwi_binned_bac8 <- dwi_binned %>% 
   group_by(bac8_bins) %>%
   summarize(recidivism = mean(recidivism),
-  min_bac = mean(centered_bac8))
+            age = mean(aged),  
+            min_bac = mean(centered_bac8))
 
 ggplot(dwi_binned_bac8, aes(x = min_bac, y = recidivism)) + 
     geom_line() + 
@@ -298,6 +299,17 @@ summary(rdr15_a)
 # Plotting what rdrobust did with rdplot:
 rdplot(dwi$recidivism, dwi$centered_bac15, c=0)
 
+m<-rdrobust(dwi$recidivism, dwi$centered_bac8, c=0, kernel = 'uniform')
+m2<-rdrobust(dwi$recidivism, dwi$centered_bac8, c=0, kernel = 'tri')
+
+rdplot(dwi$recidivism, dwi$centered_bac8, c=0, kernel = 'uniform')
+rdplot(dwi$recidivism, dwi$centered_bac8, c=0, kernel = 'tri')
+
+m
+m2
+
+summary(m)
+summary(m2)
 ```
 
 # Checking the Bandwidth
@@ -309,7 +321,7 @@ h_opt  <- rd_opt$bws[1]   # MSERD bandwidth
 # adjust steps here, reads as (Starts, Ends, Step_Size)
 # see doc here https://www.rdocumentation.org/packages/base/versions/3.6.2/topics/seq
 
-bw_seq <- seq(from = 0.01, to = 0.1, by = 0.01)
+bw_seq <- seq(from = 0.01, to = 0.08, by = 0.01)
 
 bandwidths <- sort(unique(c(bw_seq, h_opt)))
 
@@ -370,40 +382,6 @@ rdplot(dwi$recidivism, dwi$min_bac, c = 0.15)
 clist = c(.08, .15)
 rdmcplot(dwi$recidivism, dwi$min_bac, clist)
 
-
-```
-
-```{r}
-# Annabelle's Expanded Bandwidth Options
-rdr_exp08_1 <- rdrobust(dwi$recidivism, dwi$centered_bac8, h = 0.015)
-rdr_exp08_opt <- rdrobust(dwi$recidivism, dwi$centered_bac8)
-rdr_exp08 <- rdrobust(dwi$recidivism, dwi$centered_bac8, h = 0.05)
-rdr_exp08_2 <- rdrobust(dwi$recidivism, dwi$centered_bac8, h = 0.08)
-rdr_exp08_3 <- rdrobust(dwi$recidivism, dwi$centered_bac8, h = 0.1)
-rdr_exp08_4 <- rdrobust(dwi$recidivism, dwi$centered_bac8, h = 0.15)
-rdr_exp08_5 <- rdrobust(dwi$recidivism, dwi$centered_bac8, h = 0.2)
-rdr_exp08_6 <- rdrobust(dwi$recidivism, dwi$centered_bac8, h = 0.25)
-
-bandwidths_table8 <- data.frame(
-  Bandwidth = c("0.015", "0.028 (MSERD)", "0.05", "0.08", "0.1", "0.15", "0.2", "0.25"),
-  
-  CI_Low = c(rdr_exp08_1$ci[3], rdr_exp08_opt$ci[3], rdr_exp08$ci[3], rdr_exp08_2$ci[3], rdr_exp08_3$ci[3], rdr_exp08_4$ci[3], rdr_exp08_5$ci[3], rdr_exp08_6$ci[3]),
-  
-  CI_High = c(rdr_exp08_1$ci[3, 2], rdr_exp08_opt$ci[3,2], rdr_exp08$ci[3,2], rdr_exp08_2$ci[3,2], rdr_exp08_3$ci[3,2], rdr_exp08_4$ci[3, 2], rdr_exp08_5$ci[3, 2], rdr_exp08_6$ci[3, 2]),
-  
-  Est = c(rdr_exp08_1$coef[3], rdr_exp08_opt$coef[3], rdr_exp08$coef[3], rdr_exp08_2$coef[3], rdr_exp08_3$coef[3], rdr_exp08_4$coef[3], rdr_exp08_5$coef[3], rdr_exp08_6$coef[3])
-)
-
-bandwidths_table8
-
-ggplot(bandwidths_table8) + geom_segment(aes(x=Bandwidth, y=CI_Low, yend=CI_High), linewidth = 1) +
-  geom_point(aes(x=Bandwidth, y=CI_Low), size=3 ) +
-  geom_point(aes(x=Bandwidth, y=CI_High), size=3 ) +
-  geom_point(aes(x=Bandwidth, y=Est), size=3, color = 'darkred') +
-  theme_minimal() + labs(y = "Confidence Interval")
-
-# Power analysis
-rdpower(data = cbind(dwi$recidivism, dwi$centered_bac8))
 
 ```
 
